@@ -29,10 +29,12 @@ def get_current_projectit_user():
     )
 
     if not employee:
-        frappe.throw(
-            "No Employee linked to this user",
-            frappe.PermissionError
-        )
+        return {
+            "user": user,
+            # "employee_id": "",
+            # "employee_name": "",
+            "company": "No Company",
+        }
 
     return {
         "user": user,
@@ -45,7 +47,6 @@ def get_current_projectit_user():
 #Функция для получения задач
 @frappe.whitelist()
 def get_employee_tasks(employee_id):
-
     current_user = frappe.session.user
 
     employee = frappe.get_value(
@@ -55,10 +56,7 @@ def get_employee_tasks(employee_id):
         as_dict=True
     )
 
-    if not employee:
-        return []
-
-    if employee.user_id != current_user:
+    if not employee or employee.user_id != current_user:
         return []
 
     projects = frappe.db.sql("""
@@ -85,18 +83,32 @@ def get_employee_tasks(employee_id):
             t.exp_end_date,
             t.description
         FROM `tabTask` t
-        INNER JOIN `tabToDo` td
-            ON td.reference_name = t.name
-            AND td.reference_type = 'Task'
         WHERE
-            td.allocated_to = %(user)s
-            AND t.project IN %(projects)s
+            t.project IN %(projects)s
+            AND t.status IN ('Open', 'Working', 'Pending Review')
+            AND EXISTS (
+                SELECT 1
+                FROM `tabToDo` td
+                WHERE
+                    td.reference_type = 'Task'
+                    AND td.reference_name = t.name
+                    AND td.allocated_to = %(user)s
+            )
     """, {
         "user": current_user,
-        "projects": tuple(project_names)
+        "projects": tuple(project_names),
     }, as_dict=True)
 
     return tasks
+
+@frappe.whitelist()
+def get_task_name(task):
+    task = frappe.get_value(
+        'Task',
+        {"name": task},
+        ["subject"]
+    )
+    return task.subject
 
 @frappe.whitelist()
 def update_task_status(task_id: str, status: str):

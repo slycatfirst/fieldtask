@@ -248,7 +248,7 @@ const taskResource = createResource({
     },
     
 })
-console.log('task: ', taskResource)
+console.log('task in TimesheetEntry: ', taskResource)
 function handleTaskSelection(task) {
     taskDescription.value = task
     taskName.value = task.subject

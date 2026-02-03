@@ -48,7 +48,7 @@ const props = defineProps({
     },
     noData: Boolean
 })
-console.log(props.tasks)
+console.log("task in TaskList ", props.tasks)
 const emit = defineEmits(['select'])
 
 const selectedTask = ref(null)
