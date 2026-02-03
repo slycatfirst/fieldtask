@@ -1,9 +1,13 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { session } from './data/session'
+import { sessionResource } from './data/session'
 import { userResource } from '@/data/user'
 import { createResource } from 'frappe-ui'
 
 const routes = [
+  {
+    path: '/',
+    redirect: { name: 'Home' },
+  },
   {
     path: '/home',
     name: 'Home',
@@ -29,11 +33,6 @@ const routes = [
     name : 'AllocateEmployees',
     component : () => import('@/pages/AllocateEmployees.vue'),
   },
-  {
-    name: 'Login',
-    path: '/account/login',
-    component: () => import('@/pages/Login.vue'),
-  },
 ]
 
 let router = createRouter({
@@ -42,48 +41,44 @@ let router = createRouter({
 })
 
 router.beforeEach(async (to, from, next) => {
-  let isLoggedIn = session.isLoggedIn
-  try {
-    await userResource.Promise
-  } catch (error) {
-    isLoggedIn = false
+  sessionResource.fetch()
+  if (sessionResource.loading) {
+    try {
+      await sessionResource.promise
+    } catch {
+      const redirect = encodeURIComponent(`/projectit${to.fullPath}`)
+      window.location.href = `/login?redirect-to=${redirect}`
+      return
+    }
   }
-  if (to.name === 'Login' && isLoggedIn) {
-    next({ name: "Home" })
-  } else if (to.name !== 'Login' && !isLoggedIn) {
-    next({ name: 'Login' })
-  } 
-  else if(to.name === 'Login' && !isLoggedIn){
-    next()
-  }
-  else {
-    const mobileModules = createResource({
-      type: "POST",
-      url: "projectit.api.get_modules_for_router",
-      makeParams() {
-        return {
-          user_id: userResource.data
-        }
-      },
-      onSuccess(data) {
-        let allowed = false;
-        for (let d of data){
-          if(to.path.match(d)){
-            allowed =  true;
-            break;
-          }
-        }
-        if(allowed === true){
-            next()
-        }
-        else{
-          next({name : "Home"})
-        }
-      },
-    })
 
-    await mobileModules.fetch()
+  if (!sessionResource.data) {
+    const redirect = encodeURIComponent(`/projectit${to.fullPath}`)
+    window.location.href = `/login?redirect-to=${redirect}`
+    return
   }
+
+  if (to.name === 'Home') {
+    next()
+    return
+  }
+
+  const mobileModules = createResource({
+    type: 'POST',
+    url: 'projectit.api.get_modules_for_router',
+  })
+
+  await mobileModules.fetch()
+
+  const routeKey = to.name.toLowerCase()
+  const allowed = mobileModules.data?.includes(routeKey)
+  
+  if (!allowed) {
+    next({ name: 'Home' })
+    return
+  }
+
+  next()
 })
 
 export default router

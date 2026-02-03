@@ -10,7 +10,7 @@
             <WorkITEntries></WorkITEntries>
         </div>
         <div v-else>
-            <ProjectSchedule></ProjectSchedule>
+            <TaskSchedule></TaskSchedule>
         </div>
     </div>
 </template>
@@ -19,7 +19,7 @@ import { ref } from 'vue';
 import Tab from '../components/Tab.vue';
 import TimesheetEntry from './TimesheetEntry.vue';
 import WorkITEntries from './WorkITEntries.vue';
-import ProjectSchedule from './ProjectSchedule.vue';
+import TaskSchedule from './TaskSchedule.vue';
 import { moduleName } from '../data/module';
 
 const tabs = ["Check-In","Schedule","Entries"]

@@ -15,11 +15,11 @@
                     <TaskList :tasks="taskResource.data || []"
                         @select="handleTaskSelection" />
                 </div>
-            </div>
+            </div> <!--Открывается и оставляет также список других задач-->
             <div v-else class=" pl-6 pr-6 pt-7 pb-4">
                 <div class="bg-[#B9C8EA] pt-3 pb-3 pl-4 pr-3 rounded-t-md flex gap-3">
                     <ProjectOutline class=" h-6 w-6"></ProjectOutline>
-                    <p class="text-[#4A6BB6] font-[600] font-[Inter]"> {{ taskName }}</p>
+                    <p class="text-[#4A6BB6] font-[600] font-[Inter]"> {{ taskName }}</p> <!--Передача имени задачи-->
                 </div>
                 <div
                     class="bg-[#F5F8FF] pl-4 pr-3 pt-5 pb-3 rounded-b-md border-[#B9C8EA] border-x-2 border-b-2 flex flex-col gap-3">
@@ -66,6 +66,7 @@ import Instructions from './Instructions.vue';
 // import { get_instructions } from '../data/work_instructions';
 import TeamMembers from './TeamMembers.vue';
 import { showCamera, cameraMode, imageFile } from '../data/camera_context';
+import { sessionResource } from '../data/session';
 
 watch(imageFile,() =>{
     handleImageCapture(imageFile.value)
@@ -77,7 +78,7 @@ onMounted(async function () {
     timesheet.update({
         fields: ["name", "time_logs.from_time", "time_logs.project", "note", "parent_project.project_name"],
         filters: {
-            employee: employee.name,
+            employee: employee,
             docstatus: 0,
             start_date: dayjs().format('YYYY-MM-DD')
         },
@@ -85,6 +86,7 @@ onMounted(async function () {
     timesheet.fetch()
     await projectAllocationResource.fetch()
     await taskResource.fetch()
+    uploading.value = false
     if (taskResource.data.length === 0) {
         taskResource.value = false
     }
@@ -93,10 +95,11 @@ onMounted(async function () {
     // }
 })
 
-const employee = inject("employee_id")
+const employee = sessionResource.data.employee_id
 const projectName = ref('')
 const taskName = ref('')
 const taskId = ref('')
+const taskStatus = ref('')
 const timesheetDetails = ref({})
 const customer = ref('')
 const projectId = ref('')
@@ -118,7 +121,7 @@ const members = ref({})
 
 const timesheetEntry = ref({})
 
-const uploading = ref(false)
+const uploading = ref(true)
 
 const employeeCheckInResource = createListResource({
     doctype: "Employee Checkin",
@@ -159,7 +162,7 @@ async function get_current_location() {
 async function insertCheckIns(latitude, longitude) {
     let time = actionName.value === "Check-Out" ? timesheetEntry.value.time_logs[0].from_time : timesheetEntry.value.time_logs[0].to_time
     employeeCheckInResource.insert.submit({
-        employee: employee.name,
+        employee: employee,
         time: time,
         log_type: actionName.value === "Check-Out" ? "IN" : "OUT",
         custom_timesheet: timesheetEntry.value.name,
@@ -176,6 +179,7 @@ const timesheet = createListResource({
             actionName.value = "Check-Out"
             cameraMode.value = "Check-Out"
             uploadAllAttachments("Timesheet", data.name, checkInImage.value)
+            changeStatus(taskId.value, "Working")
             get_current_location()
         },
         onError(e) {
@@ -202,6 +206,10 @@ const timesheet = createListResource({
             else {
                 timesheetEntry.value = data
                 get_current_location()
+                changeStatus(taskId.value, "Completed")
+                taskHistoryResource.fetch({
+                    task: taskId.value
+                })
                 cameraMode.value = "Check-In"
                 actionName.value = "Check-In"
                 projectName.value = ''
@@ -235,9 +243,10 @@ const taskResource = createResource({
     url: "projectit.api.get_employee_tasks",
     makeParams() {
         return {
-            employee_id: employee.name
+            employee_id: employee
         }
-    }
+    },
+    
 })
 console.log('task: ', taskResource)
 function handleTaskSelection(task) {
@@ -245,7 +254,8 @@ function handleTaskSelection(task) {
     taskName.value = task.subject
     projectId.value = task.project
     taskId.value = task.name
-    console.log(toRaw(taskDescription.value))
+    taskStatus.value = task.status
+    console.log(taskName)
     teamMembers.fetch()
 }
 
@@ -254,16 +264,28 @@ const projectAllocationResource = createResource({
     url: "projectit.api.get_project_allocation",
     makeParams() {
         return {
-            employee_id: employee.name
+            employee_id: employee
         }
     }
 })
 function displayInstructions() {
-    let promise = get_instructions(dayjs().format("YYYY-MM-DD"), projectName.value, employee.name)
+    let promise = get_instructions(dayjs().format("YYYY-MM-DD"), projectName.value, employee)
     promise
         .then((d) => {
             instructions.value = d
         })
+}
+
+const updateTaskStatus = createResource({
+    url: 'projectit.api.update_task_status',
+    method: 'POST',
+})
+
+function changeStatus(taskId, status) {
+    updateTaskStatus.submit({
+        task_id: taskId,
+        status: status,
+    })
 }
 
 const teamMembers = createResource({
@@ -281,6 +303,27 @@ const teamMembers = createResource({
     },
     onSuccess(d) {
         members.value = d[0].members
+    }
+})
+
+const taskHistoryResource = createResource({
+    url: 'projectit.api.add_task_to_history',
+    auto: false,
+    onSuccess(res) {
+        if (res.status === 'success') {
+            toast({
+                title: 'Saved',
+                text: 'Task moved to history',
+                icon: 'check-circle'
+            })
+        }
+    },
+    onError(err) {
+        toast({
+            title: 'Error',
+            text: err.message || 'Failed to save task history',
+            icon: 'x-circle'
+        })
     }
 })
 
@@ -346,9 +389,10 @@ const workTimings = createResource({
 function checkIn() {
     timesheet.insert.submit({
         // customer: customer.value,
+        title: `${taskName.value} + ${dayjs().format("hh:mm:ss A")}`, //Добавление названия в timesheet
         parent_project: projectId.value,
         task: taskId.value,
-        employee: employee.name,
+        employee: employee,
         note: "<p>Check in at " + dayjs().format("hh:mm:ss A") + "</p>",
         time_logs: [{
             from_time: dayjs().format('YYYY-MM-DD HH:mm:ss'),
@@ -374,7 +418,7 @@ async function checkOut() {
     let end_time = dayjs(workTimings.data.end_time, 'HH:mm:ss')
     let from_time = dayjs(timesheetDetails.value.from_time)
     let time = dayjs()
-
+    
     if (from_time < start_time && time >= start_time) {
         time_logs.push({
             activity_type: workTimings.data.over_time_activity_type,

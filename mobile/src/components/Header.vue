@@ -1,11 +1,15 @@
 <template>
     <div class="sticky top-0 ">
+         <!-- loader пока подгружаются модули -->
+        <div v-if="sessionResource.loadnig">
+            Loading...
+        </div>
         <div class="bg-gradient-to-r from-[#4A6BB6] to-[#7F9DE0] h-16 flex items-center justify-between"
-            v-if="companyInfo.data">
+            v-else-if="sessionResource.data.company">
             <div class=" pl-4 pr-3" @click="router.push({ name: 'Home' })">
-                <img :src="companyInfo.data[0]" />
+                
             </div>
-            <div class="text-[#e5e8ed] font-[700] text-[25px] font-[Inter]"> {{ companyInfo.data[1] }} </div>
+            <div class="text-[#e5e8ed] font-[700] text-[25px] font-[Inter]"> {{ sessionResource.data.company }} </div>
             <div class="pr-4">
                 <div class="w-11"></div>
                 <div v-if="session.isLoggedIn">
@@ -32,7 +36,7 @@
 </template>
 <script setup>
 import { createResource, Avatar } from "frappe-ui";
-import { session } from '../data/session'
+import { session, sessionResource } from '../data/session'
 import { useRouter } from "vue-router";
 import { watch, ref } from "vue";
 import Profile from "../pages/Profile.vue";
@@ -47,11 +51,5 @@ watch(session,() =>{
 let cookies = new URLSearchParams(document.cookie.split('; ').join('&'))
 
 const showProfile = ref(false);
-
-const companyInfo = createResource({
-    url : "projectit.api.get_header_info",
-    auto : true,
-})
-
 
 </script>

@@ -25,11 +25,11 @@
                             <tbody>
                                 <tr>
                                     <td>User Id</td>
-                                    <td class="text-right font-semibold">{{ userResource.data }}</td>
+                                    <td class="text-right font-semibold">{{ employee.user }}</td>
                                 </tr>
                                 <tr>
                                     <td>Employee Id</td>
-                                    <td class="text-right font-semibold"> {{ employee.name }}</td>
+                                    <td class="text-right font-semibold"> {{ employee.employee_id }}</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -51,9 +51,10 @@
 import { userResource } from '../data/user'
 import { inject } from 'vue'
 import { FeatherIcon } from "frappe-ui";
-import { session } from '../data/session'
+import { session, sessionResource } from '../data/session'
 
-const employee = inject('employee_id')
+console.log(sessionResource)
+const employee = sessionResource.data
 
 const props = defineProps({
     show: Boolean
@@ -67,6 +68,7 @@ async function logout() {
     await session.logout.submit()
     emit('close', false);
 }
+
 
 </script>
 <style scoped>
