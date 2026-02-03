@@ -7,6 +7,41 @@ def get_employee_id(user_id):
     if employee_id :
         return employee_id[0].name
 
+@frappe.whitelist()
+def get_session_user():
+    user = frappe.session.user
+    if user == "Guest":
+        return None
+    return user
+
+@frappe.whitelist()
+def get_current_projectit_user():
+    user = frappe.session.user
+
+    if user == "Guest":
+        frappe.throw("Not logged in", frappe.PermissionError)
+
+    employee = frappe.db.get_value(
+        "Employee",
+        {"user_id": user},
+        ["name", "employee_name", "company"],
+        as_dict=True
+    )
+
+    if not employee:
+        frappe.throw(
+            "No Employee linked to this user",
+            frappe.PermissionError
+        )
+
+    return {
+        "user": user,
+        "employee_id": employee.name,
+        "employee_name": employee.employee_name,
+        "company": employee.company,
+    }
+
+
 #Функция для получения задач
 @frappe.whitelist()
 def get_employee_tasks(employee_id):
@@ -63,17 +98,77 @@ def get_employee_tasks(employee_id):
 
     return tasks
 
+@frappe.whitelist()
+def update_task_status(task_id: str, status: str):
+    if not frappe.db.exists("Task", task_id):
+        frappe.throw(f"Task {task_id} not found")
+
+    task = frappe.get_doc("Task", task_id)
+    task.status = status
+    task.save(ignore_permissions=True)
+
+    frappe.db.commit()
+
+    return {
+        "task": task_id,
+        "status": status
+    }
+
+import frappe
 
 @frappe.whitelist()
-def get_project_allocation(employee_id):
+def add_task_to_history(task: str):
+    """
+    Добавляет выполненную задачу в Task List History
+    """
+
+    if not task:
+        frappe.throw("Task is required")
+
+    user = frappe.session.user
+
+    # Проверяем, существует ли уже запись (чтобы не дублировать)
+    exists = frappe.db.exists(
+        "Task List History",
+        {
+            "task": task,
+            "user": user
+        }
+    )
+
+    if exists:
+        return {
+            "status": "exists",
+            "message": "Task already in history"
+        }
+
+    task_doc = frappe.get_doc("Task", task)
+
+    doc = frappe.get_doc({
+        "doctype": "Task List History",
+        "task": task_doc.name,
+        "project": task_doc.project,
+        "user": user
+    })
+
+    doc.insert(ignore_permissions=True)
+
+    return {
+        "status": "success",
+        "name": doc.name
+    }
+
+
+@frappe.whitelist()
+def get_project_allocation():
     if frappe.has_permission("Project" ,ptype="read") :
         project_list = frappe.db.sql("""
             select pai.project_name
             from `tabProject Allocation and Instrucions` as  pai 
             left join `tabEmployee Allocation Instruction` as  eai on eai.parent = pai.name
             left join tabProject as p on p.name = pai.project
-            where eai.employee = %(employee_id)s and p.status = 'Open'
-            """,{"employee_id" : employee_id},as_dict = True)
+            where p.status = 'Open'
+            """,as_dict = True)
         return project_list
     else :
         return []
@@ -224,15 +319,21 @@ def get_project_list():
     return project_list 
 
 @frappe.whitelist()
-def get_modules_for_router(user_id):
-    employee_id = get_employee_id(user_id)
-    modules = frappe.get_list("Mobile Module",
-        parent_doctype = "Employee",
-        fields = ["module_name"],
-        filters={"parent" : employee_id},pluck="module_name")
-    modules.append('home')
-    modules = [m.lower() for m in modules ]
-    return modules
+def get_modules_for_router():
+    user = frappe.session.user
+    if user == "Guest":
+        frappe.throw("Not permitted", frappe.PermissionError)
+
+    employee_id = get_employee_id(user)
+
+    modules = frappe.get_list(
+        "Mobile Module",
+        parent_doctype="Employee",
+        filters={"parent": employee_id},
+        pluck="module_name"
+    )
+    return [m.lower() for m in modules]
+
 
 @frappe.whitelist()
 def get_employee_with_workit(project_name):
