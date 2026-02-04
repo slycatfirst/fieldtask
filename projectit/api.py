@@ -64,11 +64,10 @@ def get_employee_tasks(employee_id):
         FROM `tabProject User` pu
         INNER JOIN `tabProject` p ON p.name = pu.parent
         WHERE pu.user = %(user)s
-          AND p.status = 'Open'
     """, {"user": current_user}, as_dict=True)
 
     if not projects:
-        return []
+        return current_user
 
     project_names = [p.parent for p in projects]
 
@@ -172,15 +171,14 @@ def add_task_to_history(task: str):
 
 
 @frappe.whitelist()
-def get_project_allocation():
+def get_project_allocation(user_company):
     if frappe.has_permission("Project" ,ptype="read") :
-        project_list = frappe.db.sql("""
-            select pai.project_name
-            from `tabProject Allocation and Instrucions` as  pai 
-            left join `tabEmployee Allocation Instruction` as  eai on eai.parent = pai.name
-            left join tabProject as p on p.name = pai.project
-            where p.status = 'Open'
-            """,as_dict = True)
+        project_list = frappe.get_all(
+            'Project',
+            filters={'company': user_company},
+            fields=['name', 'project_name'],
+            order_by='project_name'
+        )
         return project_list
     else :
         return []

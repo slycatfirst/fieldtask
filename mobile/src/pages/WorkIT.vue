@@ -1,6 +1,6 @@
 <template>
     <div>
-        <div class=" pt-4 pl-[21px]">
+        <div class="pt-4 pl-[21px]">
             <Tab :tabs="tabs" @selected-tab="selectedTab=$event"></Tab>
         </div>
         <div v-if="selectedTab === 'Check-In'">

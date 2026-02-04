@@ -1,83 +1,134 @@
 <template>
-  <!-- Верхний контроллер -->
+  <!-- Верхняя панель -->
   <div class="flex flex-row gap-4 justify-end pb-3">
-    <Button variant="outline" @click="collapse">Collapse All</Button>
-    <Button variant="outline" @click="expand">Expand All</Button>
-    <Button variant="outline" theme="blue" @click="addProject">Add Project</Button>
+    <Button variant="outline" @click="collapseAll">Collapse All</Button>
+    <Button variant="outline" @click="expandAll">Expand All</Button>
+    <Button variant="solid" theme="blue" @click="addProject">
+      Add Project
+    </Button>
   </div>
 
   <!-- Список проектов -->
-  <div v-for="(p, index) in projectAllocationResource.data" :key="p.name" class="pt-3">
-    <div 
+  <div
+    v-for="(project, index) in projects"
+    :key="project.name"
+    class="pt-3"
+  >
+    <!-- Заголовок проекта -->
+    <div
       :class="[
         'flex gap-3 items-center pt-2 pb-2 pl-3 pr-3 border-2 border-[#D6E1F9] cursor-pointer',
-        p.dropdown ? 'bg-[#adbde0] rounded-t-md' : 'rounded-md'
-      ]" 
-      @click="projectSelected(index)"
+        project.dropdown ? 'bg-[#adbde0] rounded-t-md' : 'rounded-md'
+      ]"
+      @click="toggleProject(index)"
     >
-      <FeatherIcon class="w-6 h-6" :name="p.dropdown ? 'chevron-down' : 'chevron-right'" />
-      <p class="font-semibold">{{ p.project_name }}</p>
+      <FeatherIcon
+        class="w-6 h-6"
+        :name="project.dropdown ? 'chevron-down' : 'chevron-right'"
+      />
+      <p class="font-semibold">
+        {{ project.project_name }}
+      </p>
     </div>
 
-    <!-- Вложенные действия / участники -->
-    <div v-if="p.dropdown" class="pt-3 pb-3 pl-4 pr-4 border-2 border-[#D6E1F9] rounded-b-md bg-[#D6E1F9]">
-      
-      <!-- Список участников -->
-      <TeamMembers :members="p.members" />
-
-      <!-- Кнопки действий внутри проекта -->
-      <div class="flex gap-2 pt-2">
-        <Button variant="outline" size="sm" @click.stop="addTask(p)">Add Task</Button>
-        <Button variant="outline" size="sm" @click.stop="viewTasks(p)">View Tasks</Button>
+    <!-- Контент проекта -->
+    <div
+      v-if="project.dropdown"
+      class="pt-3 pb-3 pl-4 pr-4 border-2 border-[#D6E1F9] rounded-b-md bg-[#f5ffff]"
+    >
+      <div class="py-1">
+        <Button size="sm" variant="solid" theme="blue" @click.stop="addTask(project)">
+          Add Task
+        </Button>
+      </div>
+      <div class="pt-6">
+        <TaskList :tasks="project.tasks" />
+        <p
+          v-if="!project.tasks.length && project.loaded"
+          class="text-sm text-gray-500 pt-2"
+        >
+          No tasks found
+        </p>
       </div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { createResource, FeatherIcon, Button } from 'frappe-ui';
+import { ref, computed } from 'vue'
+import { createResource, Button, FeatherIcon } from 'frappe-ui'
 import { sessionResource } from '../data/session'
-import TeamMembers from './TeamMembers.vue';
+import TaskList from '../components/TaskList.vue'
 
-const employee = sessionResource.data.employee_id
+/* =====================================================
+   Session
+===================================================== */
+const employee = sessionResource.data
 
-// Ресурс с проектами
+/* =====================================================
+   Projects resource
+===================================================== */
 const projectAllocationResource = createResource({
   url: 'projectit.api.get_project_allocation',
-  transform(data) {
-    return data.map(d => ({
-      ...d,
-      members: JSON.parse(d.members),
-      dropdown: false // по умолчанию закрыт
-    }));
+  params: {
+    user_company: employee.company
   },
-  auto: true
-});
+  auto: true,
+  transform(data) {
+    return data.map(p => ({
+      ...p,
+      dropdown: false,
+      tasks: [],
+      loaded: false
+    }))
+  }
+})
 
-// Развернуть/свернуть проект
-function projectSelected(index) {
-  projectAllocationResource.data[index].dropdown = !projectAllocationResource.data[index].dropdown;
+/* =====================================================
+   Computed projects
+===================================================== */
+const projects = computed(() => projectAllocationResource.data || [])
+
+/* =====================================================
+   Tasks resource
+===================================================== */
+const taskListResource = createResource({
+  url: 'frappe.client.get_list',
+  method: 'GET'
+})
+
+/* =====================================================
+   Actions
+===================================================== */
+async function toggleProject(index) {
+  const project = projects.value[index]
+  project.dropdown = !project.dropdown
+
+  if (!project.dropdown || project.loaded) return
+  console.log("project.name: ", project.name)
+  console.log("project: ", project)
+  const tasks = await taskListResource.fetch({
+    doctype: 'Task',
+    filters: JSON.stringify({ project: project.name }),
+    fields: JSON.stringify(['*']),
+  })
+  project.tasks = tasks
+  project.loaded = true
 }
 
-// Развернуть/свернуть все
-function expand() {
-  projectAllocationResource.data.forEach(d => d.dropdown = true);
+function expandAll() {
+  projects.value.forEach(p => (p.dropdown = true))
 }
 
-function collapse() {
-  projectAllocationResource.data.forEach(d => d.dropdown = false);
+function collapseAll() {
+  projects.value.forEach(p => (p.dropdown = false))
 }
 
-// Заглушки кнопок
 function addProject() {
-  console.log('Add Project clicked');
+  console.log('Add Project clicked')
 }
 
 function addTask(project) {
-  console.log('Add Task to project:', project.project_name);
-}
-
-function viewTasks(project) {
-  console.log('View Tasks of project:', project.project_name);
+  console.log('Add Task to project:', project.project_name)
 }
 </script>

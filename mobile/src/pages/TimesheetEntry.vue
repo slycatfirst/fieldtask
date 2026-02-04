@@ -9,17 +9,14 @@
         <div v-if="!showCamera">
             <div v-if="actionName == 'Check-In'">
                 <div class=" pt-7 pl-6 pr-6 font-[Inter] font-[600]">
-                    <!-- <SelectionList :dataList="projectAllocationResource" @select-event="handleProjectSelection($event)"
-                        :noData="isProjectAllocated">
-                    </SelectionList> -->
                     <TaskList :tasks="taskResource.data || []"
                         @select="handleTaskSelection" />
                 </div>
-            </div> <!--Открывается и оставляет также список других задач-->
+            </div>
             <div v-else class=" pl-6 pr-6 pt-7 pb-4">
                 <div class="bg-[#B9C8EA] pt-3 pb-3 pl-4 pr-3 rounded-t-md flex gap-3">
                     <ProjectOutline class=" h-6 w-6"></ProjectOutline>
-                    <p class="text-[#4A6BB6] font-[600] font-[Inter]"> {{ taskName }}</p> <!--Передача имени задачи-->
+                    <p class="text-[#4A6BB6] font-[600] font-[Inter]"> {{ taskName }}</p> 
                 </div>
                 <div
                     class="bg-[#F5F8FF] pl-4 pr-3 pt-5 pb-3 rounded-b-md border-[#B9C8EA] border-x-2 border-b-2 flex flex-col gap-3">
@@ -27,7 +24,7 @@
                     <div @click="showCaption = true"
                         class="bg-white shadow-[0_4px_4px_rgba(0,0,0,0.25)] rounded-sm pt-3 pb-3 pl-2 pr-2 flex gap-2">
                         <FeatherIcon name="download" class="h-6 w-6" />
-                        <p>Project Status Update</p>
+                        <p>Task Status Update</p>
                     </div>
                     <div v-if="showCaption" class="text-center flex flex-col gap-3">
                         <textarea v-model="caption"></textarea>
@@ -38,11 +35,8 @@
                     </div>
                 </div>
             </div>
-            <div class=" pl-6 pr-6 pt-7 pb-4" v-if="taskDescription">
-                <Instructions :task="taskDescription"></Instructions>
-                <div class="pt-5">
-                    <TeamMembers :members="members"></TeamMembers>
-                </div>
+            <div class=" pl-6 pr-6 pt-7 pb-4" v-if="taskInstruction">
+                <Instructions :task="taskInstruction"></Instructions>
             </div>
         </div>
     </div>
@@ -56,17 +50,16 @@ import { inject, ref, onMounted, watch, toRaw } from 'vue';
 import { createResource, createListResource, toast, FeatherIcon, Spinner } from 'frappe-ui';
 import { FileAttachment } from '../composables';
 import ErrorMessage from '../components/ErrorMessage.vue';
-// import SelectionList from '../components/SelectionList.vue';
 import TaskList from '../components/TaskList.vue';
 import PrimaryButton from '../components/PrimaryButton.vue';
 import dayjs from 'dayjs';
 import ProjectOutline from './icons/ProjectOutline.vue'
 import customParseFormat from "dayjs/plugin/customParseFormat";
 import Instructions from './Instructions.vue';
-// import { get_instructions } from '../data/work_instructions';
-import TeamMembers from './TeamMembers.vue';
 import { showCamera, cameraMode, imageFile } from '../data/camera_context';
 import { sessionResource } from '../data/session';
+
+const employee = sessionResource.data.employee_id
 
 watch(imageFile,() =>{
     handleImageCapture(imageFile.value)
@@ -76,7 +69,7 @@ dayjs.extend(customParseFormat);
 
 onMounted(async function () {
     timesheet.update({
-        fields: ["name", "time_logs.from_time", "time_logs.project", "note", "parent_project.project_name"],
+        fields: ["name", "time_logs.from_time", "time_logs.project", "time_logs.task", "note", "parent_project.project_name"],
         filters: {
             employee: employee,
             docstatus: 0,
@@ -84,18 +77,13 @@ onMounted(async function () {
         },
     })
     timesheet.fetch()
-    await projectAllocationResource.fetch()
     await taskResource.fetch()
+    console.log(taskResource.data)
     uploading.value = false
     if (taskResource.data.length === 0) {
         taskResource.value = false
     }
-    // if (projectAllocationResource.data.length === 0) {
-    //     isProjectAllocated.value = false
-    // }
 })
-
-const employee = sessionResource.data.employee_id
 const projectName = ref('')
 const taskName = ref('')
 const taskId = ref('')
@@ -104,9 +92,9 @@ const timesheetDetails = ref({})
 const customer = ref('')
 const projectId = ref('')
 const actionName = ref('Check-In')
+const taskInstruction = ref(null)
 cameraMode.value = 'Check-In'
 
-const isProjectAllocated = ref(true)
 const checkInImage = ref([])
 
 const errorMessage = ref('')
@@ -116,8 +104,6 @@ const showCaption = ref(false)
 const caption = ref('')
 
 const instructions = ref({})
-const taskDescription = ref(null)
-const members = ref({})
 
 const timesheetEntry = ref({})
 
@@ -223,13 +209,16 @@ const timesheet = createListResource({
     },
     onSuccess(data) {
         if (data.length) {
+            console.log("data: ", data)
+            console.log("data[0]: ", data[0])
             actionName.value = "Check-Out"
             cameraMode.value = "Check-Out"
             timesheetDetails.value = data[0]
             projectName.value = data[0].project_name
-            taskName.value = data[0].subject
+            taskId.value = data[0].task
             projectId.value = data[0].project
-            teamMembers.fetch()
+            restoreTask(taskId.value)
+            console.log(taskId.value)
         }
     },
     onError(e) {
@@ -245,29 +234,34 @@ const taskResource = createResource({
         return {
             employee_id: employee
         }
-    },
-    
+    },  
 })
-console.log('task in TimesheetEntry: ', taskResource)
+
+
 function handleTaskSelection(task) {
-    taskDescription.value = task
     taskName.value = task.subject
     projectId.value = task.project
     taskId.value = task.name
     taskStatus.value = task.status
-    console.log(taskName)
-    teamMembers.fetch()
+    taskInstruction.value = task
 }
 
-
-const projectAllocationResource = createResource({
-    url: "projectit.api.get_project_allocation",
-    makeParams() {
-        return {
-            employee_id: employee
-        }
-    }
+const taskByIdResource = createResource({
+    url: 'frappe.client.get',
+    method: 'GET',
 })
+
+async function restoreTask(taskId) {
+    const task = await taskByIdResource.fetch({
+        doctype: 'Task',
+        name: taskId
+    })
+
+    taskName.value = task.subject
+    taskStatus.value = task.status
+    taskInstruction.value = task
+}
+
 function displayInstructions() {
     let promise = get_instructions(dayjs().format("YYYY-MM-DD"), projectName.value, employee)
     promise
@@ -287,24 +281,6 @@ function changeStatus(taskId, status) {
         status: status,
     })
 }
-
-const teamMembers = createResource({
-    url: "projectit.api.get_team_members",
-    makeParams() {
-        return {
-            project_name: projectName.value
-        }
-    },
-    transform(data) {
-        for (let d of data) {
-            d.members = JSON.parse(d.members)
-        }
-        return data
-    },
-    onSuccess(d) {
-        members.value = d[0].members
-    }
-})
 
 const taskHistoryResource = createResource({
     url: 'projectit.api.add_task_to_history',
@@ -326,29 +302,6 @@ const taskHistoryResource = createResource({
         })
     }
 })
-
-const projectResource = createListResource({
-    doctype: "Project",
-    fields: ["customer", "name"],
-    onSuccess(d) {
-        customer.value = d[0].customer
-        projectId.value = d[0].name
-    },
-    onError(e) {
-        errorMessage.value = e
-        showError.value = true
-    }
-})
-
-function handleProjectSelection(project_name) {
-    projectName.value = project_name
-    displayInstructions()
-    teamMembers.fetch()
-    projectResource.update({
-        filters: { "project_name": project_name },
-    })
-    projectResource.fetch()
-}
 
 async function uploadAllAttachments(documentType, documentName, attachments) {
     const uploadPromises = attachments.map(async (attachment) => {
@@ -389,11 +342,10 @@ const workTimings = createResource({
 function checkIn() {
     timesheet.insert.submit({
         // customer: customer.value,
-        title: `${taskName.value} + ${dayjs().format("hh:mm:ss A")}`, //Добавление названия в timesheet
+        title: `${taskName.value} [${sessionResource.data.employee_name}]`, //Добавление названия в timesheet
         parent_project: projectId.value,
-        task: taskId.value,
         employee: employee,
-        note: "<p>Check in at " + dayjs().format("hh:mm:ss A") + "</p>",
+        note: "<p>Check in at " + dayjs().format("hh:mm:ss") + "</p>",
         time_logs: [{
             from_time: dayjs().format('YYYY-MM-DD HH:mm:ss'),
             project: projectId.value,
@@ -458,7 +410,6 @@ async function checkOut() {
         })
     }
     instructions.value = []
-    members.value = []
     timesheet.setValue.submit({
         name: timesheetDetails.value.name,
         note: timesheetDetails.value.note + "<br/><p> Check Out at " + dayjs().format("hh:mm:ss A") + "</p>",
