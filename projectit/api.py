@@ -84,15 +84,8 @@ def get_employee_tasks(employee_id):
         FROM `tabTask` t
         WHERE
             t.project IN %(projects)s
-            AND t.status IN ('Open', 'Working', 'Pending Review')
-            AND EXISTS (
-                SELECT 1
-                FROM `tabToDo` td
-                WHERE
-                    td.reference_type = 'Task'
-                    AND td.reference_name = t.name
-                    AND td.allocated_to = %(user)s
-            )
+            AND t.custom_assigned_user = %(user)s
+            AND t.status IN ('Open', 'Working')
     """, {
         "user": current_user,
         "projects": tuple(project_names),
@@ -110,19 +103,24 @@ def get_task_name(task):
     return task.subject
 
 @frappe.whitelist()
-def update_task_status(task_id: str, status: str):
+def update_task_status(task_id: str, status: str, completed_on: str):
     if not frappe.db.exists("Task", task_id):
         frappe.throw(f"Task {task_id} not found")
 
+    if not completed_on:
+        completed_on = ''
+
     task = frappe.get_doc("Task", task_id)
     task.status = status
+    task.completed_on = completed_on
     task.save(ignore_permissions=True)
 
     frappe.db.commit()
 
     return {
         "task": task_id,
-        "status": status
+        "status": status,
+        "completed_on": completed_on
     }
 
 import frappe
@@ -172,16 +170,32 @@ def add_task_to_history(task: str):
 
 @frappe.whitelist()
 def get_project_allocation(user_company):
-    if frappe.has_permission("Project" ,ptype="read") :
-        project_list = frappe.get_all(
-            'Project',
-            filters={'company': user_company},
-            fields=['name', 'project_name'],
-            order_by='project_name'
-        )
+    if frappe.has_permission("Project", ptype="read"):
+        if isinstance(user_company, str):
+            user_company = [user_company]
+
+        project_list = frappe.db.sql("""
+            SELECT
+                p.name,
+                p.project_name,
+                p.custom_project_manager
+            FROM `tabProject` p
+            WHERE
+                p.company IN %(user_company)s
+                AND EXISTS (
+                    SELECT 1
+                    FROM `tabProject User` pu
+                    WHERE pu.parent = p.name
+                      AND pu.user = %(user)s
+                )
+        """, {
+            "user_company": tuple(user_company), 
+            "user": frappe.session.user
+        }, as_dict=True)
         return project_list
-    else :
+    else:
         return []
+
 
 
 @frappe.whitelist()

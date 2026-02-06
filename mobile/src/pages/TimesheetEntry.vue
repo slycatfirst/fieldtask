@@ -14,7 +14,10 @@
                 </div>
             </div>
             <div v-else class=" pl-6 pr-6 pt-7 pb-4">
-                <div class="bg-[#B9C8EA] pt-3 pb-3 pl-4 pr-3 rounded-t-md flex gap-3">
+                <div v-if="taskResource.loading" class="flex h-80 items-center justify-center">
+                    <Spinner class=" h-12"></Spinner>
+                </div>
+                <div v-else class="bg-[#B9C8EA] pt-3 pb-3 pl-4 pr-3 rounded-t-md flex gap-3">
                     <ProjectOutline class=" h-6 w-6"></ProjectOutline>
                     <p class="text-[#4A6BB6] font-[600] font-[Inter]"> {{ taskName }}</p> 
                 </div>
@@ -46,7 +49,7 @@
     </div>
 </template>
 <script setup>
-import { inject, ref, onMounted, watch, toRaw } from 'vue';
+import { ref, onMounted, watch, toRaw } from 'vue';
 import { createResource, createListResource, toast, FeatherIcon, Spinner } from 'frappe-ui';
 import { FileAttachment } from '../composables';
 import ErrorMessage from '../components/ErrorMessage.vue';
@@ -78,7 +81,7 @@ onMounted(async function () {
     })
     timesheet.fetch()
     await taskResource.fetch()
-    console.log(taskResource.data)
+    console.log("Tut perezugruzka: ", taskResource.data)
     uploading.value = false
     if (taskResource.data.length === 0) {
         taskResource.value = false
@@ -89,7 +92,6 @@ const taskName = ref('')
 const taskId = ref('')
 const taskStatus = ref('')
 const timesheetDetails = ref({})
-const customer = ref('')
 const projectId = ref('')
 const actionName = ref('Check-In')
 const taskInstruction = ref(null)
@@ -152,6 +154,7 @@ async function insertCheckIns(latitude, longitude) {
         time: time,
         log_type: actionName.value === "Check-Out" ? "IN" : "OUT",
         custom_timesheet: timesheetEntry.value.name,
+        device_id: `${latitude},${longitude}`,
         latitude: latitude,
         longitude: longitude
     })
@@ -193,13 +196,12 @@ const timesheet = createListResource({
                 timesheetEntry.value = data
                 get_current_location()
                 changeStatus(taskId.value, "Completed")
-                taskHistoryResource.fetch({
-                    task: taskId.value
-                })
+                console.log("Bez perezagruzki: ", taskResource.data)
                 cameraMode.value = "Check-In"
                 actionName.value = "Check-In"
                 projectName.value = ''
                 taskName.value = ''
+                taskInstruction.value = ''
             }
         },
         onError(e) {
@@ -275,33 +277,24 @@ const updateTaskStatus = createResource({
     method: 'POST',
 })
 
-function changeStatus(taskId, status) {
-    updateTaskStatus.submit({
-        task_id: taskId,
-        status: status,
-    })
-}
-
-const taskHistoryResource = createResource({
-    url: 'projectit.api.add_task_to_history',
-    auto: false,
-    onSuccess(res) {
-        if (res.status === 'success') {
-            toast({
-                title: 'Saved',
-                text: 'Task moved to history',
-                icon: 'check-circle'
-            })
-        }
-    },
-    onError(err) {
-        toast({
-            title: 'Error',
-            text: err.message || 'Failed to save task history',
-            icon: 'x-circle'
+async function changeStatus(taskId, status) {
+    uploading.value = true
+    if (status == "Completed") {
+        await updateTaskStatus.submit({
+            task_id: taskId,
+            status: status,
+            completed_on: dayjs().format('YYYY-MM-DD')
+        })
+    await taskResource.fetch() 
+    }
+    else {
+        await updateTaskStatus.submit({
+            task_id: taskId,
+            status: status,
+            completed_on: ''
         })
     }
-})
+}
 
 async function uploadAllAttachments(documentType, documentName, attachments) {
     const uploadPromises = attachments.map(async (attachment) => {

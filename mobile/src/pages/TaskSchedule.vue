@@ -3,8 +3,9 @@
     <ListView
       :listData="tasks"
       :header="tasksHeader"
-      buttonName="Details"
-      @click-event="taskSelected"
+      :showActionButton="true"
+      actionButtonLabel="Details"
+      @action="taskSelected"
     />
   </div>
 

@@ -15,5 +15,25 @@
   "parentfield": "links",
   "parenttype": "Customize Form",
   "table_fieldname": null
+ },
+ {
+  "doctype": "DocType Link",
+  "parent": "User",
+  "name": "taskinusrnm",
+  "parenttype": "DocType",
+  "parentfield": "links",
+  "link_doctype": "Task",
+  "link_fieldname": "custom_assigned_user",
+  "group": "References"
+ },
+ {
+  "doctype": "DocType Link",
+  "parent": "User",
+  "name": "projectinusernm",
+  "parenttype": "DocType",
+  "parentfield": "links",
+  "link_doctype": "Project",
+  "link_fieldname": "custom_project_manager",
+  "group": "References"
  }
 ]

@@ -36,6 +36,12 @@
       v-if="project.dropdown"
       class="pt-3 pb-3 pl-4 pr-4 border-2 border-[#D6E1F9] rounded-b-md bg-[#f5ffff]"
     >
+      <div class="flex justify-between">
+        <p class="text-sm text-gray-500">Руководитель проекта:</p>
+        <p v-if="project.custom_project_manager"
+           class="text-sm text-gray-500">{{ project.custom_project_manager }}</p>
+        <p v-else class="text-sm text-gray-500">Без руководителя</p>
+      </div>
       <div class="py-1">
         <Button size="sm" variant="solid" theme="blue" @click.stop="addTask(project)">
           Add Task
@@ -55,19 +61,13 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { computed } from 'vue'
 import { createResource, Button, FeatherIcon } from 'frappe-ui'
 import { sessionResource } from '../data/session'
 import TaskList from '../components/TaskList.vue'
 
-/* =====================================================
-   Session
-===================================================== */
 const employee = sessionResource.data
 
-/* =====================================================
-   Projects resource
-===================================================== */
 const projectAllocationResource = createResource({
   url: 'projectit.api.get_project_allocation',
   params: {
@@ -84,29 +84,19 @@ const projectAllocationResource = createResource({
   }
 })
 
-/* =====================================================
-   Computed projects
-===================================================== */
 const projects = computed(() => projectAllocationResource.data || [])
+console.log(projects)
 
-/* =====================================================
-   Tasks resource
-===================================================== */
 const taskListResource = createResource({
   url: 'frappe.client.get_list',
   method: 'GET'
 })
 
-/* =====================================================
-   Actions
-===================================================== */
 async function toggleProject(index) {
   const project = projects.value[index]
   project.dropdown = !project.dropdown
 
   if (!project.dropdown || project.loaded) return
-  console.log("project.name: ", project.name)
-  console.log("project: ", project)
   const tasks = await taskListResource.fetch({
     doctype: 'Task',
     filters: JSON.stringify({ project: project.name }),
